@@ -10,7 +10,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-function stubLoginInfo(payload = { code: "0000", data: { uid: "1797235431", userName: "baijiu", nickName: "baijiu" } }) {
+function stubLoginInfo(payload = { code: "0000", data: { uid: "1797235431", userName: "Johorion", nickName: "Johorion" } }) {
   const calls = []
   globalThis.fetch = async (input, init = {}) => {
     const request = new Request(input, init)
@@ -30,7 +30,7 @@ test("三种粘贴形态都能解析出 ticket", async () => {
       access: JWT,
       refresh: "",
       expires: 0,
-      accountId: "baijiu",
+      accountId: "Johorion",
       uid: "1797235431",
     })
     assert.equal(calls.length, 1)

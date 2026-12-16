@@ -13,7 +13,8 @@
 | JWT | HS256，164 字符，`{jti:uid, sub:手机号, iat, exp}`，7 天；无 refresh | 抓包实证 |
 | 必需头 | `Cookie: ticket=…`、`x-client-type: nuwax` | 抓包实证 |
 | 未登录 | HTTP **200** + body `{"code":"4010","message":"Not signed in or session expired."}`；`4011` 同类 | 抓包实证 |
-| 业务错误 | HTTP 200 + `code`：`0000` 成功；`4000` 参数错；`4010/4011` 登录失效；`4040` 路径不存在；`5000` 服务错 | 抓包实证 |
+| 业务错误 | HTTP 200 + `code`：`0000` 成功；`4000` 参数错；`4010/4011` 登录失效；`403x` 权限不足；`4040` 路径/资源不存在；`4290` 限流；`5000` 服务错；错误文案取上游 `msg/message`（截断），不拼本地前缀 | 抓包实证 |
+| HTTP 非 2xx | 保留上游状态码与正文原样透传；401 仅登录证据写 `X-Magpie-Sign-In: expired`（裸 401 不写头），402 写 `kept`，429 保留 `Retry-After`，403/404/5xx 原样 | 2026-12-16 实现约定 |
 | 本机存储 | SQLite `%USERPROFILE%\.nuwax\nuwaX.db` 表 `settings`，键 `nuwax.ticket.https://agent.nuwax.com`（明文 JWT）、`auth.account_id="uid:<uid>"` | 实证（本机读取） |
 
 ## 2 登录
@@ -38,7 +39,7 @@
 
 ## 4 模型目录
 
-`POST /api/model/list` body `{current:1, pageSize:100}` → `data` 数组 15 条（2026-12-14 18:0x 实拉，`scope:Tenant`；上游在滚动调整 Doubao 目录，条数随时间变，见 `reconcile.md` §2）。分页参数被忽略，总是返回全部。
+`POST /api/model/list` body `{current:1, pageSize:100}` → `data` 数组 15 条（2026-12-14 18:0x 实拉，`scope:Tenant`；上游在滚动调整 Doubao 目录，条数随时间变，见 `reconcile.md` §2）。分页参数被忽略，总是返回全部。`src/catalog.mjs` 静态快照来源日期：2026-12-14（13 条对话/多模态）。
 
 | 字段 | 含义 |
 |---|---|
@@ -55,6 +56,8 @@
 | `dimension` | 仅嵌入模型 |
 
 15 条 = 13 条对话/多模态 + 2 条嵌入（`GLM-Embedding-3` id 294513、`text-embedding-v4` id 2）。嵌入无对外接口（仅 `/api/knowledge/...` 内部使用），不列。
+
+`capabilities.input` / `output` 对每条模型都显式输出 `text/image/audio/video/pdf` 五个布尔值；`input.audio` 与 `pdf` 恒 `false`（宿主把 `input.audio: true` 判成语音转写并改道 `/v1/audio/transcriptions`，平台也未声明 pdf 输入），`output` 仅 `text: true`。
 
 `GET /api/model/providers` 是平台供应商全量目录（15 provider / 539 条），不是本账号可用模型，不列。
 

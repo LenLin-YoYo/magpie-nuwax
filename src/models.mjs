@@ -5,12 +5,33 @@ import { request, responseData, sanitizeText, ticketOf } from "./http.mjs"
 const OPENAI_COMPATIBLE = "@ai-sdk/openai-compatible"
 const EMBEDDING_TYPE = "TextEmbedding"
 const PAGE = Object.freeze({ current: 1, pageSize: 100 })
+const MODALITIES = Object.freeze(["text", "image", "audio", "video", "pdf"])
 
 export const FELL_BACK = Symbol.for("magpie.fellBack")
 export const FELL_BACK_WHY = Symbol.for("magpie.fellBackWhy")
 
+function modalityFlags(value) {
+  const source = value && typeof value === "object" ? value : {}
+  const flags = {}
+  for (const modality of MODALITIES) flags[modality] = source[modality] === true
+  if (source.text === undefined) flags.text = true
+  return flags
+}
+
+function normalizedEntry(entry) {
+  const capabilities = entry?.capabilities && typeof entry.capabilities === "object" ? entry.capabilities : {}
+  return {
+    ...entry,
+    capabilities: {
+      ...capabilities,
+      input: modalityFlags(capabilities.input),
+      output: modalityFlags(capabilities.output),
+    },
+  }
+}
+
 const STATIC_CATALOG = Object.fromEntries(
-  Object.entries(CATALOG).map(([id, entry]) => [id, Object.freeze(entry)]),
+  Object.entries(CATALOG).map(([id, entry]) => [id, Object.freeze(normalizedEntry(entry))]),
 )
 
 let liveCatalog = null
@@ -39,8 +60,14 @@ function modelEntry(row) {
     capabilities: {
       reasoning: Number(row?.isReasonModel) === 1 || types.includes("Reasoning"),
       toolcall: false,
-      input: { text: true, image: types.includes("Image"), video: types.includes("Video") },
-      output: { text: true },
+      input: {
+        text: true,
+        image: types.includes("Image"),
+        audio: false,
+        video: types.includes("Video"),
+        pdf: false,
+      },
+      output: { text: true, image: false, audio: false, video: false, pdf: false },
     },
   }
   if (context > 0 && output > 0) entry.limit = { context, output }

@@ -407,6 +407,23 @@ async function completionResponse({ events, state, model }) {
   return Response.json(payload)
 }
 
+async function upstreamFailureResponse(upstream) {
+  if (upstream.status !== 401 && upstream.status !== 402) return upstream
+  const text = await upstream.text().catch(() => "")
+  const headers = new Headers(upstream.headers)
+  headers.delete("X-Magpie-Sign-In")
+  if (upstream.status === 402) {
+    headers.set("X-Magpie-Sign-In", "kept")
+  } else {
+    const payload = parseObjectOrNull(text)
+    const failure = payload
+      ? failureForResponse({ ok: false, status: upstream.status }, payload)
+      : failureFromText(text)
+    if (failure?.signIn === "expired") headers.set("X-Magpie-Sign-In", "expired")
+  }
+  return new Response(text, { status: upstream.status, statusText: upstream.statusText, headers })
+}
+
 export async function chat({ auth, body, sessionId, signal }) {
   const messages = Array.isArray(body?.messages) ? body.messages : []
   const index = lastUserIndex(messages)
@@ -444,7 +461,7 @@ export async function chat({ auth, body, sessionId, signal }) {
   })
 
   if (!upstream.ok) {
-    throw failureForResponse(upstream, parseObjectOrNull(await upstream.text().catch(() => "")))
+    return await upstreamFailureResponse(upstream)
   }
   const contentType = upstream.headers.get("content-type") ?? ""
   if (!contentType.includes("text/event-stream")) {

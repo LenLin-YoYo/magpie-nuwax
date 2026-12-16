@@ -204,16 +204,16 @@ try {
   const textOnly = models["text-model"].capabilities.input.image === false
   const video = models["video-model"].capabilities.input.video === true
   const textNotVideo = models["text-model"].capabilities.input.video === false
-  const noAudio = Object.values(models).every((entry) => entry.capabilities.input.audio === undefined)
+  const noAudio = Object.values(models).every((entry) => entry.capabilities.input.audio !== true)
   const toolcallOff = Object.values(models).every((entry) => entry.capabilities.toolcall === false)
   const documented = /toolcall/.test(reconcile) && /toolcall/.test(parity) && /false/.test(reconcile)
   report(
-    "19 capabilities.input.image/video 与 toolcall 一致，且不声明 input.audio",
+    "19 capabilities.input.image/video 与 toolcall 一致，且 input.audio 不为 true",
     vision && textOnly && video && textNotVideo && noAudio && toolcallOff && documented,
-    `Image 型=true ${vision}、纯文本 Image=false ${textOnly}、Video 型=true ${video}、纯文本 Video=false ${textNotVideo}、无 input.audio ${noAudio}、toolcall 全 false ${toolcallOff}、文档 ${documented}`,
+    `Image 型=true ${vision}、纯文本 Image=false ${textOnly}、Video 型=true ${video}、纯文本 Video=false ${textNotVideo}、input.audio 非 true ${noAudio}、toolcall 全 false ${toolcallOff}、文档 ${documented}`,
   )
 } catch (error) {
-  report("19 capabilities.input.image/video 与 toolcall 一致，且不声明 input.audio", false, String(error?.message ?? error))
+  report("19 capabilities.input.image/video 与 toolcall 一致，且 input.audio 不为 true", false, String(error?.message ?? error))
 } finally {
   globalThis.fetch = probeFetch
 }

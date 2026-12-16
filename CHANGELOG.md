@@ -19,7 +19,7 @@
 | 验证 | 证据 |
 |---|---|
 | 测试 | `npm test` → tests 107 · pass 107 · fail 0 |
-| 自检 | `node scripts/check.mjs` → 通过 21 · 失败 0（第 19 项校验 `input.video` 与「不得出现 `input.audio`」） |
+| 自检 | `node scripts/check.mjs` → 通过 21 · 失败 0（第 19 项校验 `input.video` 与「`input.audio` 不为 true」） |
 | 首帧错误 | mock 上游首帧报错 → `status 402`、`x-magpie-sign-in: kept`、`content-type: application/json` |
 | 真机 402 | 欠费账号 `provider test nuwax qwen4-max` → `402 · 女娲 Nuwax 积分不足：模型执行异常…已欠费或周期性用量耗尽。` |
 | 提速 | mock 上游：冷启动 39 ms（tenant/config + create + chat）、同会话第二次 0 ms、新进程 1 ms（命中落盘映射，无 create） |
@@ -63,7 +63,7 @@
 | 图片 | 64×64 纯蓝 PNG（文件名 `img-01.png`）→ 回答「蓝色」；纯红 PNG → 回答「红色」 |
 | 额度 | 四个窗口来自 `credit/summary` 实测值（如 `1338.53 = 0+0+1338.53+0`；本次核对时 `-67.05 = 0+0+0+0` 另计） |
 | 测试 | `npm test` 88 项全绿；`node scripts/check.mjs` 21 项全 OK |
-| 登录 | 从本机导入返回 `accountId=baijiu`、`uid=1797235431`；浏览器窗口启动、CDP 读 cookie、关窗、超时四条路径均回收，profile 残留 0 |
+| 登录 | 从本机导入返回 `accountId=Johorion`、`uid=1797235431`；浏览器窗口启动、CDP 读 cookie、关窗、超时四条路径均回收，profile 残留 0 |
 
 ### 已知限制
 

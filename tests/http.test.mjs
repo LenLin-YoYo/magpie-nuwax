@@ -41,11 +41,12 @@ test("businessFailureOf 把 4010/4011 映射为 401 expired", () => {
   }
 })
 
-test("businessFailureOf 把 4020 映射为 402 kept", () => {
+test("businessFailureOf 把 4020 映射为 402 kept，文案用上游原文", () => {
   const failure = statusOf({ code: "4020", message: "积分不足" })
   assert.equal(failure.status, 402)
   assert.equal(failure.signIn, "kept")
   assert.equal(failure.body, "积分不足")
+  assert.equal(failure.message, "积分不足")
 })
 
 test("额度类文案映射为 402 并保留上游原文", () => {
@@ -84,11 +85,13 @@ test("businessFailureOf 把 4290 映射为 429", () => {
   assert.equal(failure.message, "请求过于频繁")
 })
 
-test("businessFailureOf 把其它 4xxx 映射为 400、5xxx 映射为 502", () => {
+test("businessFailureOf 把 403/404 语义业务码映射为 403/404，其它 4xxx→400、5xxx→502", () => {
   assert.equal(statusOf({ code: "4000", message: "JSON parse error" }).status, 400)
-  assert.equal(statusOf({ code: "4040", message: "not found" }).status, 400)
+  assert.equal(statusOf({ code: "4030", message: "无权限" }).status, 403)
+  assert.equal(statusOf({ code: "4040", message: "not found" }).status, 404)
   assert.equal(statusOf({ code: "5000", message: "server error" }).status, 502)
   assert.equal(statusOf({ code: "5030", message: "" }).status, 502)
+  assert.equal(statusOf({ code: "4000", message: "资源不存在" }).status, 404)
 })
 
 test("businessFailureOf 把 0000 与 0 视为成功", () => {
@@ -103,11 +106,13 @@ test("businessFailureOf 对无 code 的响应按 error.message 判定", () => {
   assert.equal(statusOf({ error: { message: "登录已失效，请重新登录" } }).status, 401)
 })
 
-test("failureForResponse 处理 HTTP 状态码", () => {
+test("failureForResponse 处理 HTTP 状态码：裸 401 不加 expired，登录证据才加", () => {
   assert.equal(failureForResponse({ ok: true, status: 200 }, { code: "0000" }), null)
-  assert.equal(failureForResponse({ ok: false, status: 401 }, null).signIn, "expired")
+  assert.equal(failureForResponse({ ok: false, status: 401 }, null).signIn, "")
+  assert.equal(failureForResponse({ ok: false, status: 401 }, { message: "Not signed in or session expired." }).signIn, "expired")
   assert.equal(failureForResponse({ ok: false, status: 402 }, null).signIn, "kept")
   assert.equal(failureForResponse({ ok: false, status: 500 }, null).status, 500)
+  assert.equal(failureForResponse({ ok: false, status: 403 }, { code: "4030", message: "无权限" }).status, 403)
 })
 
 test("errorResponse 输出状态码、类型与 X-Magpie-Sign-In", async () => {
@@ -146,9 +151,14 @@ test("errorResponse 对非法状态码回落到 502", () => {
   assert.equal(errorResponse(undefined).status, 502)
 })
 
-test("errorResponse 对 402 强制 kept，对 401 强制 expired", () => {
+test("errorResponse 对 402 强制 kept，401 只在有登录证据时 expired", () => {
   assert.equal(errorResponse({ status: 402, signIn: "" }).headers.get("x-magpie-sign-in"), "kept")
-  assert.equal(errorResponse({ status: 401, signIn: "kept" }).headers.get("x-magpie-sign-in"), "expired")
+  assert.equal(errorResponse({ status: 401, message: "boom" }).headers.get("x-magpie-sign-in"), null)
+  assert.equal(errorResponse({ status: 401, signIn: "kept" }).headers.get("x-magpie-sign-in"), "kept")
+  assert.equal(
+    errorResponse({ status: 401, message: "Not signed in or session expired." }).headers.get("x-magpie-sign-in"),
+    "expired",
+  )
 })
 
 test("sanitizeText 抹掉 JWT 与压缩空白", () => {

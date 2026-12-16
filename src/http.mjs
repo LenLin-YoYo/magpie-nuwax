@@ -9,10 +9,12 @@ export const ERROR_TEXT = Object.freeze({
   networkFailed: `${provider.name} 网络连接失败`,
 })
 
-const SIGN_IN_PATTERN = /登录失效|登录已失效|请重新登录|重新登录|not signed in|session expired/i
+const SIGN_IN_PATTERN = /登录失效|登录已失效|登录已过期|请重新登录|重新登录|not signed in|session expired|token expired/i
 const QUOTA_PATTERN =
-  /积分不足|积分已用完|余额不足|额度不足|额度已用尽|额度耗尽|欠费|用量耗尽|请先增购|insufficient[ _-]?(quota|balance|credit)|quota_exceeded/i
+  /积分不足|积分已用完|余额不足|额度不足|额度已用尽|额度耗尽|欠费|用量耗尽|请先增购|insufficient[ _-]?(quota|balance|credit)|quota[ _-]?exceeded/i
 const RATE_LIMIT_PATTERN = /限流|请求过于频繁|too many requests|rate limit/i
+const PERMISSION_PATTERN = /无权限|权限不足|没有权限|禁止访问|forbidden|permission denied/i
+const NOT_FOUND_PATTERN = /不存在|未找到|找不到|not found/i
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const JSON_BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
@@ -139,23 +141,61 @@ function codeOf(payload) {
 function quotaFailure(text, code) {
   const raw = String(text ?? "").trim()
   const snippet = sanitizeText(raw.replace(/^[\s`]+/, "").replace(/[\s`]+$/, ""), 200)
-  const message = snippet ? `${ERROR_TEXT.creditsExhausted}：${snippet}` : ERROR_TEXT.creditsExhausted
-  return new NuwaxError(message, { status: 402, code: code || "402", signIn: "kept", body: raw })
+  return new NuwaxError(snippet || ERROR_TEXT.creditsExhausted, {
+    status: 402,
+    code: code || "402",
+    signIn: "kept",
+    body: raw,
+  })
+}
+
+function codeStatusOf(digits) {
+  if (/^401/.test(digits)) return 401
+  if (/^402/.test(digits)) return 402
+  if (/^403/.test(digits)) return 403
+  if (/^404/.test(digits)) return 404
+  if (/^429/.test(digits)) return 429
+  if (/^4/.test(digits)) return 400
+  if (/^5/.test(digits)) return 502
+  return 0
 }
 
 function classify(message, code) {
   const text = String(message ?? "").trim()
   const digits = String(code ?? "").trim()
-  if (digits === "4010" || digits === "4011" || SIGN_IN_PATTERN.test(text)) {
-    return new NuwaxError(ERROR_TEXT.signInExpired, { status: 401, code: digits || "401", signIn: "expired", body: text })
+  const byCode = codeStatusOf(digits)
+  if (byCode === 401) {
+    return new NuwaxError(text || ERROR_TEXT.signInExpired, {
+      status: 401,
+      code: digits || "401",
+      signIn: "expired",
+      body: text,
+    })
   }
-  if (digits === "4020" || digits === "4021" || QUOTA_PATTERN.test(text)) {
-    return quotaFailure(text, digits)
+  if (byCode === 402) return quotaFailure(text, digits)
+  if (byCode === 403) {
+    return new NuwaxError(text || ERROR_TEXT.upstreamFailed, { status: 403, code: digits || "403", body: text })
   }
-  if (digits === "4290" || RATE_LIMIT_PATTERN.test(text)) {
+  if (byCode === 404) {
+    return new NuwaxError(text || ERROR_TEXT.upstreamFailed, { status: 404, code: digits || "404", body: text })
+  }
+  if (byCode === 429) {
     return new NuwaxError(text || ERROR_TEXT.upstreamFailed, { status: 429, code: digits || "429", body: text })
   }
-  if (/^4/.test(digits)) {
+  if (SIGN_IN_PATTERN.test(text)) {
+    return new NuwaxError(text, { status: 401, code: digits || "401", signIn: "expired", body: text })
+  }
+  if (QUOTA_PATTERN.test(text)) return quotaFailure(text, digits)
+  if (RATE_LIMIT_PATTERN.test(text)) {
+    return new NuwaxError(text, { status: 429, code: digits || "429", body: text })
+  }
+  if (PERMISSION_PATTERN.test(text)) {
+    return new NuwaxError(text, { status: 403, code: digits || "403", body: text })
+  }
+  if (NOT_FOUND_PATTERN.test(text)) {
+    return new NuwaxError(text, { status: 404, code: digits || "404", body: text })
+  }
+  if (byCode === 400) {
     return new NuwaxError(text || ERROR_TEXT.invalidRequest, { status: 400, code: digits, body: text })
   }
   return new NuwaxError(text || ERROR_TEXT.upstreamFailed, { status: 502, code: digits, body: text })
@@ -176,15 +216,40 @@ export function businessFailureOf(response, payload) {
   return classify(message, code)
 }
 
-export function failureForResponse(response, payload) {
-  const failure = businessFailureOf(response, payload)
-  if (failure) return failure
-  if (response?.ok !== false) return null
-  const status = Number(response.status) || 502
+function nonOkFailure(response, payload) {
+  const status = Number(response?.status) || 502
   const message = messageOf(payload)
-  if (status === 401) return new NuwaxError(ERROR_TEXT.signInExpired, { status, code: "401", signIn: "expired", body: message })
-  if (status === 402) return quotaFailure(message, "402")
-  return new NuwaxError(message || ERROR_TEXT.upstreamFailed, { status, code: String(status), body: message })
+  const code = codeOf(payload)
+  if (status === 401) {
+    const evidence = /^401[0-9]/.test(code) || SIGN_IN_PATTERN.test(message)
+    return new NuwaxError(message || (evidence ? ERROR_TEXT.signInExpired : ERROR_TEXT.upstreamFailed), {
+      status: 401,
+      code: code || "401",
+      signIn: evidence ? "expired" : "",
+      body: message,
+    })
+  }
+  if (status === 402) {
+    return new NuwaxError(message || ERROR_TEXT.creditsExhausted, {
+      status: 402,
+      code: code || "402",
+      signIn: "kept",
+      body: message,
+    })
+  }
+  const failure = new NuwaxError(message || ERROR_TEXT.upstreamFailed, {
+    status,
+    code: code || String(status),
+    body: message,
+  })
+  const retryAfter = response?.headers?.get?.("retry-after")
+  if (retryAfter) failure.retryAfter = retryAfter
+  return failure
+}
+
+export function failureForResponse(response, payload) {
+  if (response?.ok === false) return nonOkFailure(response, payload)
+  return businessFailureOf(response, payload)
 }
 
 export async function responseData(response) {
@@ -202,12 +267,23 @@ function errorType(status) {
   return "upstream_error"
 }
 
+function hasSignInEvidence(error) {
+  const code = String(error?.code ?? "").trim()
+  const text = `${String(error?.message ?? "")} ${typeof error?.body === "string" ? error.body : ""}`
+  return /^401[0-9]/.test(code) || SIGN_IN_PATTERN.test(text)
+}
+
 export function errorResponse(error) {
   const declared = Number(error?.status)
   const status = Number.isInteger(declared) && declared >= 400 && declared <= 599 ? declared : 502
-  const signIn = status === 402 ? "kept" : status === 401 ? "expired" : String(error?.signIn ?? "")
+  const said = String(error?.signIn ?? "")
+  let signIn = ""
+  if (said === "expired" || said === "kept") signIn = said
+  else if (status === 402) signIn = "kept"
+  else if (status === 401 && hasSignInEvidence(error)) signIn = "expired"
   const headers = { "content-type": "application/json; charset=utf-8" }
   if (signIn) headers["X-Magpie-Sign-In"] = signIn
+  if (error?.retryAfter) headers["Retry-After"] = String(error.retryAfter)
   return Response.json(
     {
       error: {

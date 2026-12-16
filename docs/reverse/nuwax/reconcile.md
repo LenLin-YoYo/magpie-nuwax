@@ -8,14 +8,14 @@
 |---|---|---|---|
 | 服务端基址 `https://agent.nuwax.com`，路径常量集中 | `package.json` `providers.nuwax.api`、`src/manifest.mjs`、`src/config.mjs` | 一致 | — |
 | 鉴权 `Cookie: ticket=<JWT>` + `x-client-type: nuwax` | `src/http.mjs` `ticketHeader` | 一致 | — |
-| `code:"4010"/"4011"` → 401 + `X-Magpie-Sign-In: expired` | `src/http.mjs` `classify`、`errorResponse` | 一致 | — |
-| 额度类 → 402 + `kept`，限流 → 429，其它 4xxx → 400，5xxx → 502 | `src/http.mjs` `classify` | 一致 | 上游状态码不改写 |
+| `code:"4010"/"4011"` → 401 + `X-Magpie-Sign-In: expired`；文案用上游原文 | `src/http.mjs` `classify`、`errorResponse` | 一致 | 2026-12-16 更新 |
+| 额度类 → 402 + `kept`（文案用上游原文，无本地前缀），限流 → 429，`403x` → 403，`404x` → 404，其它 4xxx → 400，5xxx → 502；HTTP 非 2xx 原状态/正文透传，裸 401 不加头 | `src/http.mjs` `classify`、`failureForResponse`、`errorResponse`、`src/chat.mjs` `upstreamFailureResponse` | 一致 | 2026-12-16 更新 |
 | 模型目录 `POST /api/model/list`，以模型名（上游 `model` 字段）为键的对象 | `src/models.mjs` `listModels` | 一致 | 同名 `model` 多条时首条用裸名，其余 `${model}-${上游数字 id}`；键不许是纯数字；非数组下标 |
 | 内置快照 + 有账号时实时刷新：有 ticket 先实时拉，失败/无账号回退模块缓存 → 静态快照 | `src/models.mjs` `listModels`、`src/catalog.mjs` | 一致 | 回退时设 `Symbol.for("magpie.fellBack")` 与 `fellBackWhy`；实时目录为空按失败处理 |
 | `api.id` 是上游数字 id 的字符串，不等于键 | `src/models.mjs` `modelEntry`、`src/catalog.mjs` | 一致 | 宿主按 Go `string` 解析 `models.apiId`，写数字直接报 `cannot unmarshal number`；出站 `body.model` 用它，`src/chat.mjs` 的 `Number(model)` 得到 `modelId` |
 | `capabilities.toolcall` 恒 false | `src/models.mjs` `modelEntry`、`src/catalog.mjs` | 一致 | 云端智能体自己执行平台工具，插件不转发宿主 tools |
 | `limit` 取 `maxContextTokens` / `maxTokens` | `src/models.mjs` `modelEntry` | 一致 | — |
-| 能力取 `types` 数组与 `isReasonModel`，`cost` 作倍率 | `src/models.mjs` | 一致 | `reasoning` 取 `isReasonModel===1 \|\| types 含 Reasoning`：平台有 5 条 `types` 带 `Reasoning` 但 `isReasonModel` 为 0（294558、297861、1、23、298148），只读 `isReasonModel` 会漏标；`input.video` 取 `types` 含 `Video`。**不声明 `input.audio`**：宿主把「`input.audio` 为 true 且 `output.audio` 不为 true」判成语音转写，会改走 `/v1/audio/transcriptions`，聊天直接消失；298148 的 `Audio` 只记在这里。`type` 字段语义错乱，不读 |
+| 能力取 `types` 数组与 `isReasonModel`，`cost` 作倍率；`capabilities.input/output` 五键显式布尔 | `src/models.mjs` | 一致 | 2026-12-16 补全 text/image/audio/video/pdf 五键；`reasoning` 取 `isReasonModel===1 || types 含 Reasoning`；`input.audio`/`pdf` 恒 false（宿主把 `input.audio: true` 判成语音转写并改道 `/v1/audio/transcriptions`），`output` 仅 text true；`type` 字段语义错乱，不读 |
 | 嵌入模型 2 条不列 | `src/models.mjs` `isEmbeddingOnly` | 一致 | 平台无对外嵌入接口，见第 2 节 |
 | 建会话 `POST /api/agent/conversation/create {agentId}`，agentId 取 `tenant/config.defaultAgentId` | `src/chat.mjs` `defaultAgentId`、`createConversation` | 一致 | — |
 | 聊天 `POST /api/agent/conversation/chat`，SSE 帧 `MESSAGE`/`FINAL_RESULT`/`PROCESSING`/`HEART_BEAT`/`ERROR` | `src/chat.mjs` `eventsOf`、`applyEvent`、`failureOfEvent` | 一致 | — |
@@ -65,10 +65,10 @@
 | 文案 | 来源 |
 |---|---|
 | `所有账号已退出登录，请重新登录` | 宿主约定文案（skill 6.6） |
-| `女娲 Nuwax 积分不足：<上游原文片段>` | 本地策略前缀 + 上游原文：额度类错误映射到 402，冒号后是上游原文（`errorResponse` 里截到 400 字符） |
+| `<上游原文片段>`（如 `积分不足`、`您的积分已用完，请先增购积分`） | 上游原文（2026-12-16 去掉本地「女娲 Nuwax 积分不足：」前缀）；额度类错误映射到 402，`errorResponse` 截到 400 字符 |
 | `模型执行异常，请重试。通常原因可能是您使用的模型服务已欠费或周期性用量耗尽。` | 上游原文（`MESSAGE` 帧 `finishReason:"ERROR"` 的 `text`）：命中 `QUOTA_PATTERN` 的「欠费」「用量耗尽」→ 402 + `X-Magpie-Sign-In: kept` |
 | `您的积分已用完，请先增购积分` | 上游原文（直连上游的 403 额度错误）：命中「积分已用完」「请先增购」→ 402 |
-| `女娲 Nuwax 请求参数不正确` | 本地策略：上游 4xxx 参数错误映射到 400 |
+| `女娲 Nuwax 请求参数不正确` | 本地兜底：上游 4xxx 参数错误且上游没有给文案时映射到 400 |
 | `女娲 Nuwax 上游返回错误` / `网络连接失败` | 本地策略：5xx 与网络错误 |
 | `本插件不提供该接口：<method> <path>` | 本地策略：未实现端点 |
 | `登录窗口已关闭，请重新登录` | 本地策略：用户关窗 |

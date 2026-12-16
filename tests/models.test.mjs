@@ -114,8 +114,13 @@ test("内置快照能力与上游字段一致", async () => {
   for (const entry of Object.values(catalog)) {
     assert.equal(entry.api.npm, "@ai-sdk/openai-compatible")
     assert.equal(entry.capabilities.input.text, true)
-    assert.equal(entry.capabilities.input.audio, undefined)
+    assert.equal(entry.capabilities.input.audio, false)
+    assert.equal(entry.capabilities.input.pdf, false)
     assert.equal(entry.capabilities.output.text, true)
+    assert.equal(entry.capabilities.output.image, false)
+    assert.equal(entry.capabilities.output.audio, false)
+    assert.equal(entry.capabilities.output.video, false)
+    assert.equal(entry.capabilities.output.pdf, false)
   }
 })
 
@@ -198,7 +203,12 @@ test("实时结果能力按 types 与 isReasonModel 生成，空名回落到模�
   assert.equal(catalog["nameless-model"].name, "nameless-model")
   for (const entry of Object.values(catalog)) {
     assert.equal(entry.capabilities.toolcall, false)
-    assert.equal(entry.capabilities.input.audio, undefined)
+    assert.equal(entry.capabilities.input.audio, false)
+    assert.equal(entry.capabilities.input.pdf, false)
+    for (const key of ["text", "image", "audio", "video", "pdf"]) {
+      assert.equal(typeof entry.capabilities.input[key], "boolean")
+      assert.equal(typeof entry.capabilities.output[key], "boolean")
+    }
   }
 })
 

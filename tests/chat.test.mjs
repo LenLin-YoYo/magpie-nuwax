@@ -206,6 +206,36 @@ test("HTTP 200 + code 4010 抛 401，errorResponse 带 expired", async () => {
   assert.equal(mapped.headers.get("x-magpie-sign-in"), "expired")
 })
 
+test("HTTP 非 ok 原样透传状态与正文：裸 401 不加头、登录证据 expired、402 kept", async () => {
+  const cases = [
+    [401, '{"message":"nope"}', null],
+    [401, '{"code":"4010","message":"Not signed in or session expired."}', "expired"],
+    [402, '{"message":"您的积分已用完，请先增购积分"}', "kept"],
+    [403, '{"code":"4030","message":"无权限"}', null],
+    [404, '{"message":"not found"}', null],
+    [429, '{"message":"请求过于频繁"}', null],
+    [500, "boom", null],
+  ]
+  for (const [status, body, header] of cases) {
+    stubUpstream({
+      chatResponse: () =>
+        new Response(body, {
+          status,
+          headers: { "content-type": "application/json", ...(status === 429 ? { "retry-after": "9" } : {}) },
+        }),
+    })
+    const response = await chat({
+      auth: AUTH,
+      sessionId: `t-nonok-${status}-${body.length}`,
+      body: { messages: [{ role: "user", content: "hi" }], stream: true },
+    })
+    assert.equal(response.status, status, `HTTP ${status}`)
+    assert.equal(response.headers.get("x-magpie-sign-in"), header, `HTTP ${status} sign-in`)
+    if (status === 429) assert.equal(response.headers.get("retry-after"), "9")
+    assert.equal(await response.text(), body, `HTTP ${status} 正文原样`)
+  }
+})
+
 test("流式响应：chunk 形状、stop 帧与 [DONE]", async () => {
   stubUpstream({
     chatResponse: () =>
