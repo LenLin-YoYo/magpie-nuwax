@@ -1,6 +1,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { SESSION_HEADER, chat } from "./src/chat.mjs"
+import { checkin as runCheckin } from "./src/checkin.mjs"
 import { EXPORT_ACTION, EXPORT_ACTION_ID, exportAccounts } from "./src/export-accounts.mjs"
 import { ERROR_TEXT, NuwaxError, errorResponse, sanitizeText, ticketHeader, ticketOf } from "./src/http.mjs"
 import { importAccounts, methods } from "./src/login.mjs"
@@ -106,6 +107,27 @@ export function server() {
         return await exportAccounts({ pluginAuthPath })
       } catch (error) {
         return { message: `导出失败：${sanitizeText(error?.message ?? error, 300)}` }
+      }
+    },
+
+    // 每天（北京时间）每账号一次：核对「每日赠积分 +1000」有没有到账。
+    // 平台自己按天发放，这里不发登录请求（登录已要验证码），只做鉴权 GET + 流水核对；
+    // magpie 当天失败还会再调一次，所以不需要任何外部 cron。
+    async checkin(getAuth, _provider, checkinOptions = {}) {
+      const account = await Promise.resolve().then(() => getAuth()).catch(() => null)
+      if (!ticketOf(account)) {
+        return { outcome: "failed", message: ERROR_TEXT.signInMissing }
+      }
+      try {
+        const result = await runCheckin({ auth: account, signal: checkinOptions?.signal })
+        return {
+          outcome: result.outcome,
+          credit: result.credit,
+          message: result.message,
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") throw error
+        return { outcome: "failed", message: sanitizeText(error?.message ?? error, 300) }
       }
     },
   }

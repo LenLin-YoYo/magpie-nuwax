@@ -1,7 +1,7 @@
 {
-  "name": "@johorion/magpie-nuwax",
-  "version": "0.1.1",
-  "description": "Magpie provider for Nuwax over pure HTTP: browser sign-in, ticket import, agent chat and credit usage.",
+  "name": "magpie-nuwax",
+  "version": "0.2.0",
+  "description": "Magpie provider for Nuwax over pure HTTP: browser / pasted-ticket sign-in, agent chat, credit usage, and the daily 1000-credit check-in.",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",
@@ -17,7 +17,9 @@
     "magpie",
     "magpie-plugin",
     "nuwax",
-    "agent"
+    "agent",
+    "checkin",
+    "credits"
   ],
   "license": "MIT",
   "engines": {
@@ -50,5 +52,9 @@
         }
       }
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LenLin-YoYo/magpie-nuwax.git"
   }
 }

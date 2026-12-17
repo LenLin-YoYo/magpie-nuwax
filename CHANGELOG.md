@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0（2026-12-17）
+
+把「女娲每日 1000 积分」做进插件，取代 QwenPaw 上的外部 cron；并补无头机器的粘贴登录。
+
+### 改了什么
+
+| 项 | 内容 |
+|---|---|
+| 每日积分 | 新增 `auth.checkin` 钩子：magpie 按北京时间每账号每天调一次，插件只做两次 GET（`/api/credit/summary`、`/api/credit/flows?creditType=ACTIVITY`），核对当天有没有 `+1000` 入账 |
+| 不登录 | 平台 `passwordLogin` 已开阿里云验证码（回 `0001 校验参数异常`），插件不发登录请求，只用已有 ticket |
+| 登录方式 | 新增第三种「粘贴 ticket」（`type: api` + `prompts.key`），供无 Chromium 的 VPS / 容器使用；原先必须打本地补丁 |
+| 手动核对 | 新增 `scripts/checkin.mjs`：`node scripts/checkin.mjs [--json]`，只读 `plugin-auth.json`，给每个号一行结论 |
+| 包信息 | 包名改 `magpie-nuwax`、版本 0.2.0、补 `repository`；删掉上游的 `registry-entry.json`（publish 产物，与插件契约无关） |
+
+### 怎么验证
+
+| 验证 | 证据 |
+|---|---|
+| 测试 | `npm test` → `# tests 115` / `# pass 115` / `# fail 0`（新增 `tests/checkin.test.mjs` 6 条 + 粘贴登录 1 条） |
+| 自检 | `node scripts/check.mjs` → `通过 21 · 失败 0`（第 10 项已改为三种登录方式） |
+| 真机签到 | `MAGPIE_CONFIG=… node scripts/checkin.mjs` → `✓ v-131：今日 +1000 已到账（00:10 北京），余额 3927.8 积分` / `✓ tg-y：… 余额 3410.62 积分` |
+| 真实请求 | 每个号 2 次 GET，未发 `/api/user/passwordLogin`，未产生 `MODEL_CALL` 流水 |
+| 北京时间口径 | 单测：`2026-12-16T16:10:04Z` → `2026-12-17`；`2026-12-16T15:59:59Z` → `2026-12-16` |
+
+### 已知限制
+
+- 平台每天 00:10（北京）前后到账；若在 00:10 之前跑，会先记 `failed`，magpie 当天晚些时候自动重试。
+- ticket 7 天到期，过期后 `checkin` 返回 `failed` 并提示重新粘贴。
+
 ## 0.1.1（2026-12-14）
 
 修四类问题：错误映射、插件侧延迟、能力声明、媒体转发。

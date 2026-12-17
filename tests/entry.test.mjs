@@ -31,16 +31,17 @@ test("config 不覆盖用户已有的 website", () => {
   assert.equal(cfg.provider.nuwax.website, "https://example.com")
 })
 
-test("auth.provider 与清单一致且带两种登录方式", () => {
+test("auth.provider 与清单一致且带三种登录方式", () => {
   const hooks = plugin.server()
   assert.equal(hooks.auth.provider, PROVIDER.id)
   assert.deepEqual(
     hooks.auth.methods.map((method) => method.label),
-    ["浏览器登录", "从本机导入"],
+    ["浏览器登录", "粘贴 ticket", "从本机导入"],
   )
   assert.equal(typeof hooks.auth.import, "function")
   assert.equal(typeof hooks.auth.loader, "function")
   assert.equal(typeof hooks.auth.usage, "function")
+  assert.equal(typeof hooks.auth.checkin, "function")
 })
 
 test("chat.headers 只对 nuwax 写 x-magpie-session", async () => {

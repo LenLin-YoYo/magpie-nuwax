@@ -46,8 +46,33 @@ const BROWSER_LOGIN_METHOD = Object.freeze({
   },
 })
 
+// 无头机器（VPS / 容器 / Docker）专用：没有 Chromium 时「浏览器登录」弹不出来，
+// 「从本机导入」又找不到 ~/.nuwax/nuwax.db —— 只能把浏览器里拿到的 ticket 贴进来。
+const PASTE_LOGIN_METHOD = Object.freeze({
+  type: "api",
+  label: "粘贴 ticket",
+  labels: { en: "Paste a ticket", zh: "粘贴 ticket" },
+  // magpie 只把 prompts 声明过的字段放进 inputs；不写 prompts 时 authorize 收到空对象。
+  prompts: [
+    {
+      type: "text",
+      key: "key",
+      message: "粘贴 ticket",
+      placeholder: "ticket=eyJ… 或整条 JWT",
+    },
+  ],
+  async authorize(inputs = {}, { signal } = {}) {
+    const text = String(inputs?.key ?? "").trim()
+    if (!text) return { type: "failed", error: "没有粘贴 ticket" }
+    const tickets = ticketsOfText(text)
+    if (tickets.length === 0) return { type: "failed", error: IMPORT_FORMAT_TEXT }
+    return accountOfTicket(tickets[0], { signal })
+  },
+})
+
 export const methods = Object.freeze([
   BROWSER_LOGIN_METHOD,
+  PASTE_LOGIN_METHOD,
   {
     type: "api",
     keyless: true,

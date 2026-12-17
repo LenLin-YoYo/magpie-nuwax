@@ -81,20 +81,57 @@ test("文本里没有 ticket 时返回格式失败文案且不发请求", async 
   assert.equal(called, 0)
 })
 
-test("登录方式为浏览器登录、本机导入，且都不带 placeholder 输入框", () => {
+test("登录方式为浏览器登录、粘贴 ticket、本机导入", () => {
   assert.deepEqual(
     methods.map((method) => method.label),
-    ["浏览器登录", "从本机导入"],
+    ["浏览器登录", "粘贴 ticket", "从本机导入"],
   )
   assert.equal(methods[0].type, "oauth")
   assert.equal(methods[1].type, "api")
-  assert.equal(methods[1].keyless, true)
+  assert.equal(methods[2].type, "api")
+  assert.equal(methods[2].keyless, true)
+  // 粘贴 ticket 必须声明 prompts，否则 magpie 传给 authorize 的 inputs 是空对象
+  assert.equal(Array.isArray(methods[1].prompts), true)
+  assert.equal(methods[1].prompts[0].key, "key")
   for (const method of methods) assert.equal(Object.hasOwn(method, "placeholder"), false, `${method.label} 带 placeholder`)
   assert.equal(Object.hasOwn(methods[0], "prompts"), false)
-  assert.equal(Object.hasOwn(methods[1], "prompts"), false)
+  assert.equal(Object.hasOwn(methods[2], "prompts"), false)
   for (const method of methods) {
     assert.equal(typeof method.labels?.en, "string")
     assert.equal(typeof method.labels?.zh, "string")
     assert.equal(typeof method.authorize, "function")
+  }
+})
+
+test("粘贴 ticket：JWT 与 ticket=xxx 都能识别，空输入报错", async () => {
+  const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOiIxNzk3MjM1NDMxIn0.c2lnbmF0dXJl"
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /\/api\/user\/getLoginInfo$/)
+    return Response.json({
+      code: "0000",
+      data: { uid: "1797235431", nickName: "tg-y" },
+    })
+  }
+  try {
+    const paste = methods[1]
+    const fromJwt = await paste.authorize({ key: JWT })
+    assert.equal(fromJwt.type, "success")
+    assert.equal(fromJwt.access, JWT)
+    assert.equal(fromJwt.accountId, "tg-y")
+
+    const fromCookie = await paste.authorize({ key: `a=1; ticket=${JWT}; b=2` })
+    assert.equal(fromCookie.type, "success")
+    assert.equal(fromCookie.access, JWT)
+
+    const empty = await paste.authorize({})
+    assert.equal(empty.type, "failed")
+    assert.match(empty.error, /没有粘贴 ticket/)
+
+    const junk = await paste.authorize({ key: "hello" })
+    assert.equal(junk.type, "failed")
+    assert.match(junk.error, /没有可用 ticket/)
+  } finally {
+    globalThis.fetch = original
   }
 })

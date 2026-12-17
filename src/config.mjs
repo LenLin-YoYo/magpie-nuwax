@@ -4,5 +4,6 @@ export const PATHS = Object.freeze({
   conversationCreate: "/api/agent/conversation/create",
   conversationChat: "/api/agent/conversation/chat",
   creditSummary: "/api/credit/summary",
+  creditFlows: "/api/credit/flows",
   subscriptionMy: "/api/subscription/my",
 })

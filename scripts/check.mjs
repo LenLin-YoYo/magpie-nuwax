@@ -109,17 +109,21 @@ report("9 auth.provider 在清单里；config 写入 website", Boolean(hooks?.au
 
 const methods = hooks?.auth?.methods ?? []
 const labels = methods.map((method) => method.label)
-const localImport = methods[1] ?? {}
+const pasteLogin = methods[1] ?? {}
+const localImport = methods[2] ?? {}
 report(
-  "10 登录只有浏览器登录、从本机导入，label 不含浏览器名",
-  labels.length === 2 &&
+  "10 登录为浏览器登录、粘贴 ticket、从本机导入，label 不含浏览器名",
+  labels.length === 3 &&
     labels[0] === "浏览器登录" &&
-    labels[1] === "从本机导入" &&
+    labels[1] === "粘贴 ticket" &&
+    labels[2] === "从本机导入" &&
     labels.every((label) => !BROWSER_WORDS.test(label)) &&
     localImport.keyless === true &&
     !Object.hasOwn(localImport, "prompts") &&
-    !Object.hasOwn(localImport, "placeholder"),
-  `实际：${labels.join("、")}，从本机导入 keyless=${localImport.keyless}`,
+    !Object.hasOwn(localImport, "placeholder") &&
+    Array.isArray(pasteLogin.prompts) &&
+    pasteLogin.prompts.length > 0,
+  `实际：${labels.join("、")}，从本机导入 keyless=${localImport.keyless}，粘贴 ticket prompts=${pasteLogin.prompts?.length ?? 0}`,
 )
 
 const displayFiles = sourceFiles().filter((file) => basename(file) !== "manifest.mjs")
